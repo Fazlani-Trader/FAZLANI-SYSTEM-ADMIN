@@ -113,10 +113,12 @@ try { S = JSON.parse(localStorage.getItem('fza_session') || 'null'); } catch (e)
 function el(t, c, x) { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; }
 let tt; function toast(t) { const m = $('toast'); m.textContent = t; m.hidden = false; clearTimeout(tt); tt = setTimeout(() => m.hidden = true, 3200); }
 async function api(path, o) {
-  o = o || {}; let r;
-  try { r = await fetch(CFG.url + path, { method: 'POST', headers: { apikey: CFG.key, 'Content-Type': 'application/json', Authorization: 'Bearer ' + (o.token || CFG.key) }, body: JSON.stringify(o.body || {}) }); }
-  catch (e) { throw new Error('No internet connection'); }
-  const t = await r.text(); let d = null; try { d = t ? JSON.parse(t) : null; } catch (e) {}
+  o = o || {}; let r, t;
+  const ac = new AbortController(), tm = setTimeout(() => ac.abort(), o.timeout || 20000);   /* weak network: give up instead of hanging forever */
+  try { r = await fetch(CFG.url + path, { method: 'POST', signal: ac.signal, headers: { apikey: CFG.key, 'Content-Type': 'application/json', Authorization: 'Bearer ' + (o.token || CFG.key) }, body: JSON.stringify(o.body || {}) }); t = await r.text(); }
+  catch (e) { const x = new Error(ac.signal.aborted ? 'Network is too slow. Please try again.' : 'No internet connection'); x.net = true; throw x; }
+  finally { clearTimeout(tm); }
+  let d = null; try { d = t ? JSON.parse(t) : null; } catch (e) {}
   if (!r.ok) { const x = new Error((d && (d.msg || d.message || d.error_description || d.error)) || ('Error ' + r.status)); x.status = r.status; throw x; }
   return d;
 }
@@ -124,7 +126,7 @@ function save(d) { S = { access: d.access_token, refresh: d.refresh_token, exp: 
 function logout() { S = null; localStorage.removeItem('fza_session'); location.reload(); }
 async function rpc(n, a) {
   if (!S) throw new Error('Please sign in');
-  if (S.exp - Date.now() / 1000 < 90) { try { save(await api('/auth/v1/token?grant_type=refresh_token', { body: { refresh_token: S.refresh } })); } catch (e) { logout(); throw new Error('Please sign in'); } }
+  if (S.exp - Date.now() / 1000 < 90) { try { save(await api('/auth/v1/token?grant_type=refresh_token', { body: { refresh_token: S.refresh } })); } catch (e) { if (e.net) throw e; logout(); throw new Error('Please sign in'); } }
   try { return await api('/rest/v1/rpc/' + n, { token: S.access, body: a || {} }); }
   catch (e) { if (e.status === 401) { logout(); throw new Error('Please sign in'); } throw e; }
 }
@@ -219,7 +221,7 @@ async function loadTools() { tools = await rpc('admin_tools'); renderTools(); }
 function tab(t) { $('users').hidden = t; $('tools').hidden = !t; $('nU').className = t ? '' : 'on'; $('nT').className = t ? 'on' : ''; (t ? loadTools : loadUsers)().catch(e => toast(e.message)); }
 async function enter() {
   try { await loadUsers(); }
-  catch (e) { if (/admin only/i.test(e.message)) { toast('This account is not an admin.'); setTimeout(logout, 1200); } else if (!/Please sign in/.test(e.message)) toast(e.message); return; }
+  catch (e) { if (/admin only/i.test(e.message)) { toast('This account is not an admin.'); setTimeout(logout, 1200); } else if (!/Please sign in/.test(e.message)) { toast(e.message); if (e.net && S) { setTimeout(enter, 5000); } } return; }
   $('login').hidden = true; $('app').hidden = false; $('who').textContent = S.email;
 }
 $('go').onclick = async () => {
