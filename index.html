@@ -109,6 +109,11 @@ const CFG = { url: "https://aoiduhzwvooclpxsvkdw.supabase.co", key: "sb_publisha
 
 const $ = id => document.getElementById(id);
 let S = null, users = [], tools = [], filter = 'all';
+let blocks = {};
+const HUB_TABS = [['catalogs','Upload offer-lists'],['paste','Paste / upload order'],['search','Item search'],['cart','Current order'],['backup','Backup & restore']];
+/* tabs per tool. Naye tool ke liye yahan ek line add karein, e.g.: if (/stock/i.test(t.name)) return [['tabid','Tab ka naam'], ...]; */
+const tabsFor = t => /order/i.test(t.name) ? HUB_TABS : null;
+const bk = (u, t) => u + '|' + t;
 try { S = JSON.parse(localStorage.getItem('fza_session') || 'null'); } catch (e) {}
 function el(t, c, x) { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; }
 let tt; function toast(t) { const m = $('toast'); m.textContent = t; m.hidden = false; clearTimeout(tt); tt = setTimeout(() => m.hidden = true, 3200); }
@@ -174,13 +179,38 @@ function renderUsers() {
         ch.appendChild(c);
       });
       tl.appendChild(ch);
+      tools.filter(t => has.has(t.id) && tabsFor(t)).forEach(t => {
+        const key = bk(u.id, String(t.id)), off = new Set(blocks[key] || []);
+        const box2 = el('div', 'tl'); box2.style.cssText = 'margin-top:10px;padding-top:10px';
+        box2.appendChild(el('small', '', t.icon + ' ' + t.name + ' · tap a tab to block / unblock'));
+        const cc = el('div', 'chips');
+        tabsFor(t).forEach(([id, label]) => {
+          const c2 = el('button', 'chip', (off.has(id) ? '🚫 ' : '') + label);
+          if (off.has(id)) { c2.style.background = '#b83a2c55'; c2.style.border = '1.5px solid #ff7a6baa'; c2.style.color = '#ffd2cc'; }
+          c2.onclick = async () => {
+            c2.disabled = true;
+            try {
+              const next = new Set(off); next.has(id) ? next.delete(id) : next.add(id);
+              await rpc('admin_set_tab_blocks', { p_user: u.id, p_tool: String(t.id), p_tabs: [...next] });
+              blocks[key] = [...next]; renderUsers();
+            } catch (e) { toast(e.message); c2.disabled = false; }
+          };
+          cc.appendChild(c2);
+        });
+        box2.appendChild(cc); tl.appendChild(box2);
+      });
       if (u.status === 'approved' && !(u.tools || []).length) tl.appendChild(el('div', 'note', '⚠ Approved, but no tool is unlocked yet. Tap a tool above.'));
       if (u.status !== 'approved') tl.appendChild(el('div', 'note', 'Approve the account first; tools only work once it is approved.'));
     }
     card.appendChild(tl); box.appendChild(card);
   });
 }
-async function loadUsers() { [users, tools] = await Promise.all([rpc('admin_list'), rpc('admin_tools')]); renderUsers(); }
+async function loadUsers() {
+  [users, tools] = await Promise.all([rpc('admin_list'), rpc('admin_tools')]);
+  try { blocks = {}; (await rpc('admin_tab_blocks') || []).forEach(x => { blocks[bk(x.user_id, x.tool_id)] = x.blocked_tabs || []; }); }
+  catch (e) { toast('Tab blocks load nahi hue (SQL run ki?): ' + e.message); }
+  renderUsers();
+}
 
 /* ---------- tools & versions ---------- */
 function renderTools() {
