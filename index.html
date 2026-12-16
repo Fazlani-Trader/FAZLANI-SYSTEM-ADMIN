@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<title>Fazlani-System · Admin</title>
+<title>Fazlani-System · Admin v1.1.0</title>
 <style>
   :root { --ink: #05211a; --gold: #e3b84f; --gold2: #f6dc8d; --txt: #eaf5f0; --mut: #9bbdb0; --glass: rgba(255,255,255,.07); --line: rgba(255,255,255,.14); --ok: #3ddc97; --bad: #ff7a6b; --warn: #ffc455; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -63,6 +63,8 @@
   .dev { margin-top: 12px; padding: 11px 13px; border-radius: 13px; background: #ffc45515; border: 1px solid #ffc45540; }
   .empty { padding: 30px; text-align: center; color: var(--mut); border: 1px dashed var(--line); border-radius: 18px; }
 
+  textarea { width: 100%; padding: 11px 13px; font-size: 14px; color: #fff; background: rgba(0,0,0,.28); border: 1.5px solid var(--line); border-radius: 11px; outline: none; font-family: inherit; min-height: 70px; } select { padding: 9px 12px; border-radius: 10px; background: rgba(0,0,0,.35); color: #fff; border: 1.5px solid var(--line); font: inherit; }
+  .sub { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); } .sub .row { gap: 8px; } .sub .btn { padding: 6px 11px; font-size: 12px; } .gap { display: grid; gap: 8px; }
   .tgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
   .tgrid .card { margin: 0; } .tedit { display: grid; grid-template-columns: 62px 1fr; gap: 9px; } .tedit input:nth-child(1) { text-align: center; font-size: 22px; padding: 8px; } .tedit input:nth-child(3) { grid-column: 1 / -1; }
   .meta { display: flex; gap: 8px; margin: 12px 0; flex-wrap: wrap; } .meta span { padding: 4px 10px; border-radius: 999px; background: var(--glass); font-size: 12px; font-weight: 700; color: var(--mut); }
@@ -84,7 +86,7 @@
 <div id="app" hidden>
   <aside>
     <div class="logo"><b>F</b> Admin</div>
-    <nav><button id="nU" class="on">👥 Users</button><button id="nT">🧰 Tools &amp; versions</button></nav>
+    <nav><button id="nU" class="on">👥 Users</button><button id="nT">🧰 Tools &amp; versions</button><button id="nB">💰 Business</button></nav>
     <div class="me"><span id="who"></span><button class="btn" id="out">Sign out</button></div>
   </aside>
   <main>
@@ -98,6 +100,7 @@
       <div class="row" style="margin-bottom:6px"><div class="grow"><h1>Tools &amp; versions</h1><p class="lead" style="margin:4px 0 0">Each tool has its own versions. Publish a new file and clients update automatically.</p></div><button class="btn gold" id="add">＋ Add tool</button></div>
       <div class="tgrid" id="tlist" style="margin-top:18px"></div>
     </section>
+    <section id="biz" hidden><h1>Business</h1><p class="lead">Payments, plans, announcements, requests, activity and settings.</p><div class="seg" id="bizSeg" style="margin-bottom:16px"></div><div id="bizBody"></div></section>
   </main>
 </div>
 <div id="toast" hidden></div>
@@ -164,6 +167,7 @@ function renderUsers() {
       if (u.device_id) r.appendChild(btn('Reset device', '', () => act('admin_reset_device', { p_user: u.id })));
     }
     card.appendChild(r);
+    if (!u.is_admin) card.appendChild(subRow(u));
     if (u.pending_device_id) {
       const d = el('div', 'dev row'); d.append(Object.assign(el('div', 'grow'), { textContent: '📱 New device requested · ' + short(u.pending_device_id) }),
         btn('Approve device', 'warn', () => act('admin_approve_device', { p_user: u.id }, 'Device approved')), btn('Reject', '', () => act('admin_reject_device', { p_user: u.id })));
@@ -209,6 +213,7 @@ async function loadUsers() {
   [users, tools] = await Promise.all([rpc('admin_list'), rpc('admin_tools')]);
   try { blocks = {}; (await rpc('admin_tab_blocks') || []).forEach(x => { blocks[bk(x.user_id, x.tool_id)] = x.blocked_tabs || []; }); }
   catch (e) { toast('Tab blocks load nahi hue (SQL run ki?): ' + e.message); }
+  try { await loadMeta(); } catch (e) { toast('Business SQL run karein: ' + e.message); }
   renderUsers();
 }
 
@@ -248,7 +253,110 @@ async function loadVers(t, vp) {
 }
 async function loadTools() { tools = await rpc('admin_tools'); renderTools(); }
 
-function tab(t) { $('users').hidden = t; $('tools').hidden = !t; $('nU').className = t ? '' : 'on'; $('nT').className = t ? 'on' : ''; (t ? loadTools : loadUsers)().catch(e => toast(e.message)); }
+/* ---------- business (v1.1.0) ---------- */
+let M = {}, ST = {}, bizTab = 'pay', PAYS = [], REQ = [], NOTE = [], EV = [];
+const rs = n => 'Rs ' + Math.round(+n || 0).toLocaleString();
+const dleft = m => (m && m.expires_at && !m.lifetime) ? Math.ceil((new Date(m.expires_at) - Date.now()) / 864e5) : null;
+const uname = u => u.full_name || u.email;
+const ask = (q, d) => prompt(q, d == null ? '' : d);
+function wa(phone, text) { let p = String(phone || '').replace(/\D/g, ''); if (p[0] === '0') p = '92' + p.slice(1); return 'https://wa.me/' + p + '?text=' + encodeURIComponent(text); }
+function remind(u, m) {
+  if (!m || !m.phone) return toast('Pehle 📞 Phone number set karein.');
+  const txt = (ST.remind_msg || 'Assalam o Alaikum {name}, aap ka Fazlani Tools ka access {date} ko khatam ho raha hai. Renew karne ke liye reply karein.').replace('{name}', uname(u)).replace('{date}', m.expires_at ? new Date(m.expires_at).toLocaleDateString() : '');
+  window.open(wa(m.phone, txt), '_blank');
+}
+async function loadMeta() { M = {}; (await rpc('admin_meta_list') || []).forEach(x => { M[x.user_id] = x; }); ST = await rpc('admin_settings_get') || {}; }
+function subInfo(m) {
+  if (m && m.lifetime) return ['♾ LIFETIME', 'approved'];
+  const d = dleft(m); if (d === null) return ['No expiry', ''];
+  return d < 0 ? ['Expired ' + (-d) + ' day(s) ago', 'blocked'] : [d + ' day(s) left · until ' + new Date(m.expires_at).toLocaleDateString(), d <= 7 ? 'pending' : 'approved'];
+}
+function subRow(u) {
+  const m = M[u.id] || {}, [txt, kind] = subInfo(m), box = el('div', 'sub');
+  box.appendChild(el('small', '', 'SUBSCRIPTION · plan: ' + (m.plan || 'none') + ' · paid: ' + rs(m.paid) + (m.phone ? ' · ' + m.phone : '') + (m.brand ? ' · brand: ' + m.brand : '')));
+  box.lastChild.style.cssText = 'display:block;color:var(--mut);font-size:12px;font-weight:700;margin:0 0 9px';
+  const r = el('div', 'row'); r.appendChild(el('span', 'badge ' + kind, txt));
+  const set = async (p, msg) => { await rpc('admin_meta_set', Object.assign({ p_user: u.id, p_plan: m.plan || 'none', p_expires: m.expires_at || null, p_lifetime: !!m.lifetime, p_phone: m.phone || '', p_brand: m.brand || '' }, p)); toast(msg || 'Saved'); await loadUsers(); };
+  const plus = d => { const b = (m.expires_at && new Date(m.expires_at) > new Date()) ? new Date(m.expires_at) : new Date(); b.setDate(b.getDate() + d); return b.toISOString(); };
+  if (m.lifetime) r.appendChild(btn('Remove lifetime', 'warn', () => set({ p_lifetime: false, p_expires: plus(30) }, 'Lifetime removed. 30 days diye gaye.')));
+  else r.appendChild(btn('♾ Lifetime', 'gold', () => { if (confirm('Is client ko LIFETIME approval dein? Expiry kabhi nahi lagegi.')) return set({ p_lifetime: true, p_expires: null, p_plan: 'lifetime' }, 'Lifetime approved ♾'); }));
+  if (!m.lifetime) {
+    r.append(btn('Trial', '', () => set({ p_plan: 'trial', p_expires: plus(+ST.trial_days || 7) }, 'Trial started')), btn('+30 days', '', () => set({ p_expires: plus(30) })), btn('+1 year', '', () => set({ p_expires: plus(365) })),
+      btn('Set date', '', () => { const v = ask('Expiry date (YYYY-MM-DD). Khali = koi expiry nahi', m.expires_at ? m.expires_at.slice(0, 10) : ''); if (v === null) return; const d = v.trim() ? new Date(v.trim() + 'T23:59:59') : null; if (d && isNaN(d)) return toast('Date galat hai'); return set({ p_expires: d ? d.toISOString() : null }); }));
+  }
+  r.append(btn('💳 Payment', 'ok', async () => {
+    const a = ask('Kitni raqam mili? (Rs)'); if (!a) return; const mo = ask('Kitne mahine ka access add karna hai? (0 = sirf record)', '1'); if (mo === null) return;
+    await rpc('admin_pay_add', { p_user: u.id, p_amount: +a, p_months: parseInt(mo) || 0, p_note: ask('Note (optional)', '') || '' }); toast('Payment saved'); await loadUsers(); }),
+    btn('📦 Plan', '', async () => {
+      const pl = ST.plans || []; if (!pl.length) return toast('Pehle Business > Plans mein plan banayein.');
+      const n = parseInt(ask('Plan number likhein:\n' + pl.map((p, i) => (i + 1) + '. ' + p.name + ' (' + rs(p.price) + ')').join('\n')));
+      const p = pl[n - 1]; if (!p) return;
+      for (const t of tools) await rpc('admin_set_user_tool', { p_user: u.id, p_tool: t.id, p_on: (p.tools || []).map(String).includes(String(t.id)) });
+      await set({ p_plan: p.name }, p.name + ' plan lagaya, tools update ho gaye'); }),
+    btn('📞 Phone', '', () => { const v = ask('Client ka WhatsApp number (03xx...)', m.phone || ''); if (v !== null) return set({ p_phone: v.trim() }); }),
+    btn('🏷 Brand', '', () => { const v = ask('Is client ke launcher mein dikhne wala naam (white-label). Khali = Fazlani-System', m.brand || ''); if (v !== null) return set({ p_brand: v.trim() }); }));
+  if (!m.lifetime && dleft(m) !== null && dleft(m) <= 7) r.appendChild(btn('📲 Remind', 'warn', () => remind(u, m)));
+  box.appendChild(r); return box;
+}
+function line(main, sub, ...acts) { const c = el('div', 'card'), r = el('div', 'row'), g = el('div', 'grow'); g.append(el('b', '', main), el('small', '', sub || '')); r.appendChild(g); acts.forEach(a => r.appendChild(a)); c.appendChild(r); return c; }
+function field(box, label, key, ta) { const i = ta ? el('textarea') : el('input'); if (!ta) i.type = 'text'; i.value = ST[key] == null ? '' : ST[key]; i.placeholder = label; const w = el('div', 'gap'); w.append(el('small', '', label), i, btn('Save', 'ok', async () => { await rpc('admin_setting_set', { p_key: key, p_val: i.value.trim() }); ST[key] = i.value.trim(); toast('Saved'); })); w.firstChild.style.cssText = 'color:var(--mut);font-weight:700;font-size:12.5px'; const c = el('div', 'card'); c.appendChild(w); box.appendChild(c); }
+function bizPay(box) {
+  const nu = users.filter(u => !u.is_admin), now = new Date(), ms = new Date(now.getFullYear(), now.getMonth(), 1);
+  const exp = nu.filter(u => { const d = dleft(M[u.id]); return d !== null && d >= 0 && d <= 7; }), dead = nu.filter(u => { const d = dleft(M[u.id]); return d !== null && d < 0; });
+  const st = el('div', 'stats'); [['This month', rs(PAYS.filter(p => new Date(p.created_at) >= ms).reduce((a, p) => a + +p.amount, 0)), 'a'], ['All time', rs(PAYS.reduce((a, p) => a + +p.amount, 0)), ''], ['Expiring ≤ 7d', exp.length, 'p'], ['Expired', dead.length, 'b'], ['Lifetime', nu.filter(u => (M[u.id] || {}).lifetime).length, 'a']].forEach(([l, n, k]) => { const x = el('div', 'stat ' + k); x.append(el('b', '', n), el('span', '', l)); x.firstChild.style.fontSize = '24px'; st.appendChild(x); }); box.appendChild(st);
+  box.appendChild(el('h1', '', 'Renewals due')).style.fontSize = '18px';
+  if (!exp.length && !dead.length) box.appendChild(el('div', 'empty', 'Koi renewal due nahi. 👍'));
+  exp.concat(dead).forEach(u => { const m = M[u.id], d = dleft(m); box.appendChild(line(uname(u), subInfo(m)[0], btn('📲 Remind', 'warn', () => remind(u, m)), btn('+30 days', 'ok', async () => { const b = new Date(Math.max(Date.now(), new Date(m.expires_at))); b.setDate(b.getDate() + 30); await rpc('admin_meta_set', { p_user: u.id, p_plan: m.plan, p_expires: b.toISOString(), p_lifetime: false, p_phone: m.phone || '', p_brand: m.brand || '' }); await loadBiz(); }))); });
+  const h = el('h1', '', 'Recent payments'); h.style.cssText = 'font-size:18px;margin-top:22px'; box.appendChild(h);
+  if (!PAYS.length) box.appendChild(el('div', 'empty', 'Abhi koi payment record nahi. User card par 💳 Payment dabayein.'));
+  PAYS.slice(0, 40).forEach(p => box.appendChild(line(rs(p.amount) + ' · ' + p.email, fmt(p.created_at) + (p.months ? ' · +' + p.months + ' month(s)' : '') + (p.note ? ' · ' + p.note : ''))));
+}
+function bizPlans(box) {
+  const pl = (ST.plans || []).slice(), pr = Object.assign({}, ST.toolprices || {});
+  const savePl = async () => { await rpc('admin_setting_set', { p_key: 'plans', p_val: pl }); ST.plans = pl; };
+  pl.forEach((p, i) => {
+    const c = el('div', 'card'), nm = el('input'), pc = el('input'); nm.type = pc.type = 'text'; nm.value = p.name; pc.value = p.price || ''; nm.placeholder = 'Plan name'; pc.placeholder = 'Price per month (Rs)';
+    const ch = el('div', 'chips'); ch.style.margin = '10px 0';
+    tools.forEach(t => { const on = (p.tools || []).map(String).includes(String(t.id)), x = el('button', 'chip' + (on ? ' on' : ''), (on ? '✓ ' : '') + t.icon + ' ' + t.name); x.onclick = () => { const s2 = new Set((p.tools || []).map(String)); s2.has(String(t.id)) ? s2.delete(String(t.id)) : s2.add(String(t.id)); p.tools = [...s2]; bizPlans(Object.assign(box, { textContent: '' })); }; ch.appendChild(x); });
+    const r = el('div', 'row'); r.append(btn('Save plan', 'ok', async () => { p.name = nm.value.trim() || p.name; p.price = +pc.value || 0; await savePl(); toast('Plan saved'); }), btn('Delete', 'bad', async () => { if (confirm('Plan delete karein?')) { pl.splice(i, 1); await savePl(); bizPlans(Object.assign(box, { textContent: '' })); } }));
+    c.append(nm, pc, ch, r); nm.style.marginBottom = '8px'; box.appendChild(c);
+  });
+  const add = btn('＋ New plan', 'gold', async () => { pl.push({ name: 'Plan ' + (pl.length + 1), price: 0, tools: [] }); await savePl(); bizPlans(Object.assign(box, { textContent: '' })); }); box.appendChild(add);
+  const h = el('h1', '', 'Tool Store prices'); h.style.cssText = 'font-size:18px;margin:24px 0 6px'; box.appendChild(h);
+  box.appendChild(el('p', 'lead', 'Jo tool client ke paas locked hai, usay launcher mein ye price aur "Unlock request" button dikhega.'));
+  tools.forEach(t => { const i = el('input'); i.type = 'text'; i.value = pr[t.id] || ''; i.placeholder = 'Rs / month'; i.style.maxWidth = '140px'; box.appendChild(line(t.icon + ' ' + t.name, '', i, btn('Save', 'ok', async () => { pr[t.id] = i.value.trim(); await rpc('admin_setting_set', { p_key: 'toolprices', p_val: pr }); ST.toolprices = pr; toast('Price saved'); }))); });
+}
+function bizCast(box) {
+  const c = el('div', 'card'), t = el('input'), b = el('textarea'), k = el('select'); t.type = 'text'; t.placeholder = 'Title, e.g. New tool: Stock Manager'; b.placeholder = 'Message / What\'s new details'; ['announcement', 'update'].forEach(x => k.appendChild(Object.assign(el('option'), { value: x, textContent: x === 'update' ? "What's new (update)" : 'Announcement' })));
+  const g = el('div', 'gap'); g.append(t, b, k, btn('📢 Publish to all clients', 'gold', async () => { if (!t.value.trim()) return toast('Title likhein'); await rpc('admin_notice_save', { p_id: null, p_title: t.value.trim(), p_body: b.value.trim(), p_kind: k.value, p_active: true }); toast('Published'); await loadBiz(); })); c.appendChild(g); box.appendChild(c);
+  if (!NOTE.length) box.appendChild(el('div', 'empty', 'Koi announcement nahi.'));
+  NOTE.forEach(n => box.appendChild(line((n.kind === 'update' ? '🆕 ' : '📢 ') + n.title, fmt(n.created_at) + (n.active ? '' : ' · hidden') + (n.body ? ' · ' + n.body : ''), btn(n.active ? 'Hide' : 'Show', '', async () => { await rpc('admin_notice_save', { p_id: n.id, p_title: n.title, p_body: n.body, p_kind: n.kind, p_active: !n.active }); await loadBiz(); }), btn('Delete', 'bad', async () => { await rpc('admin_notice_delete', { p_id: n.id }); await loadBiz(); }))));
+}
+function bizReq(box) {
+  if (!REQ.length) box.appendChild(el('div', 'empty', 'Koi request nahi.'));
+  REQ.forEach(r => { const done = r.status !== 'open'; box.appendChild(line((r.kind === 'unlock' ? '🔓 Unlock: ' : r.kind === 'feature' ? '✨ Feature: ' : '🛟 ') + r.email, fmt(r.created_at) + ' · ' + (r.tool_id ? r.tool_id + ' · ' : '') + (r.body || ''), el('span', 'badge ' + (done ? 'approved' : 'pending'), r.status), btn(done ? 'Reopen' : '✓ Done', done ? '' : 'ok', async () => { await rpc('admin_req_set', { p_id: r.id, p_status: done ? 'open' : 'done' }); await loadBiz(); }))); });
+}
+function bizAct(box) {
+  const by = {}, us = {}; EV.forEach(e => { by[e.tool_name || '?'] = (by[e.tool_name || '?'] || 0) + 1; us[e.email] = (us[e.email] || 0) + 1; });
+  const top = o => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, v]) => k + ' (' + v + ')').join(' · ') || '—';
+  box.appendChild(line('Top tools (last 400 opens)', top(by))); box.appendChild(line('Most active clients', top(us)));
+  EV.slice(0, 60).forEach(e => box.appendChild(line(e.email, (e.tool_name || '') + ' · ' + e.ev + ' · ' + fmt(e.created_at))));
+}
+function bizSet(box) {
+  field(box, 'WhatsApp number for renewals (92300xxxxxxx)', 'wa'); field(box, 'Trial days (default 7)', 'trial_days');
+  field(box, 'Renew message shown to expired clients', 'renew_msg', true); field(box, 'WhatsApp reminder text. Use {name} and {date}', 'remind_msg', true);
+  field(box, 'FORCE UPDATE: minimum launcher version (e.g. 1.1.0). Purane version wale block ho jayenge', 'min_version');
+}
+async function loadBiz() {
+  [users, tools] = await Promise.all([rpc('admin_list'), rpc('admin_tools')]); await loadMeta();
+  if (bizTab === 'pay') PAYS = await rpc('admin_pay_list', { p_limit: 300 }) || []; if (bizTab === 'cast') NOTE = await rpc('admin_notice_list') || [];
+  if (bizTab === 'req') REQ = await rpc('admin_req_list') || []; if (bizTab === 'act') EV = await rpc('admin_events', { p_limit: 400 }) || [];
+  const sg = $('bizSeg'); sg.textContent = '';
+  [['pay', '💳 Payments'], ['plans', '📦 Plans & prices'], ['cast', '📢 Broadcast'], ['req', '🛟 Requests'], ['act', '📊 Activity'], ['set', '⚙ Settings']].forEach(([k, l]) => { const b = el('button', k === bizTab ? 'on' : '', l); b.onclick = () => { bizTab = k; loadBiz().catch(e => toast(e.message)); }; sg.appendChild(b); });
+  const box = $('bizBody'); box.textContent = ''; ({ pay: bizPay, plans: bizPlans, cast: bizCast, req: bizReq, act: bizAct, set: bizSet })[bizTab](box);
+}
+
+function tab(n) { ['users', 'tools', 'biz'].forEach((id, i) => { $(id).hidden = i !== n; }); ['nU', 'nT', 'nB'].forEach((id, i) => { $(id).className = i === n ? 'on' : ''; }); [loadUsers, loadTools, loadBiz][n]().catch(e => toast(e.message)); }
 async function enter() {
   try { await loadUsers(); }
   catch (e) { if (/admin only/i.test(e.message)) { toast('This account is not an admin.'); setTimeout(logout, 1200); } else if (!/Please sign in/.test(e.message)) { toast(e.message); if (e.net && S) { setTimeout(enter, 5000); } } return; }
@@ -261,7 +369,7 @@ $('go').onclick = async () => {
   b.disabled = false;
 };
 $('pass').addEventListener('keydown', e => { if (e.key === 'Enter') $('go').click(); });
-$('out').onclick = logout; $('nU').onclick = () => tab(false); $('nT').onclick = () => tab(true); $('q').oninput = renderUsers;
+$('out').onclick = logout; $('nU').onclick = () => tab(0); $('nT').onclick = () => tab(1); $('nB').onclick = () => tab(2); $('q').oninput = renderUsers;
 $('add').onclick = async function () { this.disabled = true; try { await rpc('admin_tool_save', { p_id: null, p_name: 'New tool', p_desc: '', p_icon: '🧰' }); toast('Tool added. Rename it below.'); await loadTools(); } catch (e) { toast(e.message); } this.disabled = false; };
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 if (S && S.access) enter();
