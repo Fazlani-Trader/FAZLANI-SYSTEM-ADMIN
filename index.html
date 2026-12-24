@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<meta name="theme-color" content="#1a0d14">
+<meta name="theme-color" content="#0a1a3a">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -74,6 +74,55 @@
   @media (max-width: 820px) { #app { grid-template-columns: 1fr; } aside { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; padding: 12px 14px; } nav { flex-direction: row; } .me { margin: 0 0 0 auto; } .me span { display: none; } .me .btn { margin: 0; width: auto; } }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap">
+<style id="bank">
+:root{--ink:#0a1a3a;--gold:#2459d6;--gold2:#1d4fc4;--txt:#0f1b33;--mut:#64708a;--line:#e1e6f0;--glass:#fff}
+body{font-family:"Plus Jakarta Sans","Segoe UI",Roboto,system-ui,sans-serif;background:#f3f5fa;color:var(--txt);-webkit-font-smoothing:antialiased}
+h1,h2,h3{letter-spacing:-.02em}
+.logo b{background:#fff;color:#0a1a3a;border-radius:11px}
+input:not([type=file]),textarea,select{background:#f7f9fd!important;color:#0f1b33!important;border:1px solid #d5dcea!important;border-radius:12px!important}
+input:focus,textarea:focus,select:focus{border-color:#2459d6!important;box-shadow:0 0 0 3px #2459d626}
+:focus-visible{outline:2px solid #2459d6;outline-offset:2px}
+#toast{background:#0a1a3a;color:#fff;border:0;border-radius:12px}
+
+.lcard{background:#fff;border:1px solid #e6eaf3;border-radius:18px;box-shadow:0 12px 30px -22px #0a1a3a66;padding:30px 26px;backdrop-filter:none}
+#login{background:linear-gradient(135deg,#0a1a3a,#17387a)}
+#login .logo,#app aside .logo{color:#fff} .lcard .logo{color:#0a1a3a!important} .lcard .logo b{background:#0a1a3a;color:#fff}
+.btn{background:#fff;border:1px solid #d5dcea;color:#0f1b33;border-radius:11px}
+.btn:hover:not(:disabled){background:#eef2fb}
+.btn.gold,.btn.gold:hover:not(:disabled),.seg button.on{background:#2459d6;color:#fff;border:0;box-shadow:0 10px 20px -12px #2459d6}
+.btn.ok{background:#12855a;color:#fff;border:0} .btn.bad{background:#c23a3a;color:#fff;border:0} .btn.warn{background:#a96a08;color:#fff;border:0}
+#app{grid-template-columns:240px minmax(0,1fr)}
+aside{background:#0a1a3a;border:0}
+nav button{color:#aebbd8;border:0;border-radius:12px}
+nav button:hover{background:#ffffff12;color:#fff} nav button.on{background:#fff;color:#0a1a3a}
+.me{color:#aebbd8} .me .btn{background:#ffffff14;color:#fff;border-color:#ffffff30}
+main{max-width:1200px;margin:0 auto}
+main section>h1,#tools .row h1{font-size:30px}
+#users>h1{background:linear-gradient(135deg,#0a1a3a,#17387a);color:#fff;margin:0;padding:26px 24px 0;border-radius:22px 22px 0 0}
+#users>.lead{background:linear-gradient(135deg,#0a1a3a,#17387a);color:#b9c6e4;margin:0;padding:6px 24px 62px;border-radius:0 0 22px 22px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}
+#users .stats{margin:-42px 12px 18px;position:relative}
+.stat{background:#fff;border:1px solid #e6eaf3;border-radius:18px;box-shadow:0 12px 30px -22px #0a1a3a66;padding:16px 18px}
+.stat b{font-size:32px;font-weight:800;font-variant-numeric:tabular-nums;color:#0f1b33}
+.stat.p b{color:#a96a08} .stat.a b{color:#12855a} .stat.b b{color:#c23a3a}
+.card{background:#fff;border:1px solid #e6eaf3;border-radius:18px;box-shadow:0 12px 30px -22px #0a1a3a66;padding:18px;margin-bottom:12px}
+.av{width:46px;height:46px;border-radius:14px;background:#e8effe;color:#1d4fc4;display:grid;place-items:center;font-weight:800;flex:none}
+.seg button{background:#fff;border:1px solid #d5dcea;color:#64708a;border-radius:99px}
+.badge{border-radius:99px} .badge.pending{background:#fdf0dc;color:#8a5600} .badge.approved{background:#e3f6ee;color:#0d6b47} .badge.blocked{background:#fde8ea;color:#a32b2b} .badge.admin{background:#0a1a3a;color:#fff}
+.chip{background:#f3f5fa;border:1px solid #d5dcea;color:#3a4766;border-radius:99px} .chip.on{background:#e8effe;border-color:#2459d6;color:#1d4fc4}
+.empty{border:1px dashed #c9d2e6;border-radius:18px}
+@media(max-width:820px){
+#app{grid-template-columns:minmax(0,1fr);align-content:start}
+aside{position:static;height:auto;flex-direction:row;align-items:center;padding:14px 16px}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:20;justify-content:space-around;gap:4px;background:#fff;border-top:1px solid #e1e6f0;padding:8px 8px calc(8px + env(safe-area-inset-bottom))}
+nav button{flex:1;text-align:center;font-size:12px;padding:10px 4px;color:#64708a}
+nav button:hover{background:none;color:#0f1b33} nav button.on{background:#e8effe;color:#1d4fc4}
+main{padding-bottom:110px} #toast{bottom:90px} .stats{grid-template-columns:1fr 1fr}
+}
+</style>
+<style>#users>h1,#users>.lead{background:#10285a}</style>
+<style>#dueBar{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}#kchart{display:flex;gap:10px;align-items:flex-end;margin-top:14px}#kchart div{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px}#kchart i{width:100%;max-width:44px;border-radius:8px 8px 3px 3px;background:linear-gradient(#2459d6,#10285a)}</style>
 </head>
 <body>
 <div id="login">
@@ -373,6 +422,21 @@ $('out').onclick = logout; $('nU').onclick = () => tab(0); $('nT').onclick = () 
 $('add').onclick = async function () { this.disabled = true; try { await rpc('admin_tool_save', { p_id: null, p_name: 'New tool', p_desc: '', p_icon: '🧰' }); toast('Tool added. Rename it below.'); await loadTools(); } catch (e) { toast(e.message); } this.disabled = false; };
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 if (S && S.access) enter();
+
+/* reminder banner + kamai chart */
+const _ru = renderUsers; renderUsers = function () { _ru();
+  let w = $('dueBar'); if (!w) { w = el('div'); w.id = 'dueBar'; $('ulist').before(w); } w.textContent = '';
+  users.filter(u => !u.is_admin).forEach(u => { const d = dleft(M[u.id]); if (d === null || d < 0 || d > 5) return;
+    const b = el('button', 'btn warn', '📲 ' + uname(u) + ' · ' + d + ' din'); b.onclick = () => remind(u, M[u.id]); w.appendChild(b); });
+};
+const _bp = bizPay; bizPay = function (box) { _bp(box);
+  const now = new Date(), ms = [5, 4, 3, 2, 1, 0].map(i => new Date(now.getFullYear(), now.getMonth() - i, 1));
+  const v = ms.map(m => PAYS.filter(p => { const d = new Date(p.created_at); return d.getMonth() === m.getMonth() && d.getFullYear() === m.getFullYear(); }).reduce((a, p) => a + +p.amount, 0));
+  const max = Math.max(...v, 1), c = el('div', 'card'), bars = el('div'); c.appendChild(el('b', '', 'Kamai, pichlay 6 mahine')); bars.id = 'kchart';
+  ms.forEach((m, i) => { const col = el('div'), bar = el('i'); bar.style.height = Math.round(v[i] / max * 110 + 3) + 'px';
+    col.append(el('small', '', v[i] ? Math.round(v[i]).toLocaleString() : '0'), bar, el('small', '', m.toLocaleString('en', { month: 'short' }))); bars.appendChild(col); });
+  c.appendChild(bars); box.firstChild.after(c);
+};
 </script>
 </body>
 </html>
